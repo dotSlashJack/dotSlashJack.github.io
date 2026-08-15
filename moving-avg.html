@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SOXX 200-Day Moving Average Tracker</title>
+    
+    <!-- Tailwind CSS for rapid, modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js for rendering the interactive line chart -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Font: Inter for a clean, professional look -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a; /* Tailwind slate-900 */
+            color: #f8fafc; /* Tailwind slate-50 */
+        }
+        
+        /* Custom scrollbar for better aesthetics */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b; 
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 md:p-8">
+
+    <main class="w-full max-w-6xl flex flex-col gap-6 relative">
+        
+        <div class="w-full bg-slate-800 rounded-xl p-4 border border-slate-700 shadow-sm flex flex-col sm:flex-row gap-4 items-center justify-between z-10">
+            <div class="w-full sm:w-auto flex flex-col sm:flex-row gap-2">
+                <input type="text" id="tickerInput" value="SOXX" placeholder="Ticker (e.g. AAPL)" class="bg-slate-900 border border-slate-600 text-white px-4 py-2 rounded-lg focus:outline-none focus:border-blue-500 uppercase w-full sm:w-32" onkeydown="if(event.key === 'Enter') updateTicker()">
+                <input type="password" id="apiKeyInput" placeholder="FMP API Key" class="bg-slate-900 border border-slate-600 text-white px-4 py-2 rounded-lg focus:outline-none focus:border-blue-500 w-full sm:w-48" onkeydown="if(event.key === 'Enter') updateTicker()">
+                <button onclick="updateTicker()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg transition-colors font-medium whitespace-nowrap">
+                    Track
+                </button>
+            </div>
+            <div class="text-sm text-slate-400 text-center sm:text-right flex flex-col items-center sm:items-end">
+                <span>Data by <a href="https://financialmodelingprep.com/developer/docs/" target="_blank" class="text-blue-400 hover:underline">FMP API</a></span>
+                <span class="text-xs text-slate-500 mt-1">(Requires valid API key)</span>
+            </div>
+        </div>
+
+        <!-- Header Section -->
+        <header class="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 border-b border-slate-700 pb-4">
+            <div>
+                <h1 class="text-3xl font-bold tracking-tight text-white flex items-center gap-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-500"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                    <span id="headerTitle">SOXX Tracker</span>
+                </h1>
+                <p class="text-slate-400 mt-1 text-sm">200-Day Moving Average</p>
+            </div>
+            
+            <div class="flex gap-6 text-right">
+                <div class="flex flex-col">
+                    <span class="text-slate-400 text-xs uppercase tracking-wider font-semibold">Latest Price</span>
+                    <span id="currentPrice" class="text-2xl font-bold text-white leading-none mt-1">--</span>
+                </div>
+                <div class="flex flex-col">
+                    <span class="text-slate-400 text-xs uppercase tracking-wider font-semibold">200-Day SMA</span>
+                    <span id="currentSMA" class="text-2xl font-bold text-orange-400 leading-none mt-1">--</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Chart Container -->
+        <div class="w-full bg-slate-800 rounded-xl shadow-2xl p-4 border border-slate-700 relative" style="height: 60vh; min-height: 400px;">
+            
+            <!-- Loading Overlay -->
+            <div id="loadingOverlay" class="absolute inset-0 bg-slate-800/90 rounded-xl flex flex-col items-center justify-center z-10 backdrop-blur-sm transition-opacity duration-300">
+                <div class="w-12 h-12 border-4 border-blue-500/30 border-t-blue-500 rounded-full animate-spin"></div>
+                <p class="mt-4 text-slate-300 font-medium">Fetching market data...</p>
+            </div>
+
+            <!-- Error Overlay -->
+            <div id="errorOverlay" class="absolute inset-0 bg-slate-800/95 rounded-xl flex flex-col items-center justify-center z-20 hidden text-center p-6">
+                <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-red-500 mb-4"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
+                <h3 class="text-xl font-bold text-white mb-2">Unable to load data</h3>
+                <p id="errorMessage" class="text-slate-400 max-w-md">There was a problem fetching the financial data. Please try again later.</p>
+                <button onclick="fetchData()" class="mt-6 px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors font-medium">
+                    Retry
+                </button>
+            </div>
+
+            <!-- The Canvas -->
+            <canvas id="priceChart"></canvas>
+        </div>
+        
+        <footer class="text-center text-xs text-slate-500 mt-2">
+            Data provided for informational purposes only. Quotes may be delayed.
+        </footer>
+    </main>
+
+    <script>
+        // Global variables for chart instance to allow destruction and recreation
+        let priceChartInstance = null;
+
+        function updateTicker() {
+            const ticker = document.getElementById('tickerInput').value.trim().toUpperCase();
+            const apiKey = document.getElementById('apiKeyInput').value.trim();
+            
+            // Save API key to local storage for convenience
+            if (apiKey) {
+                localStorage.setItem('fmp_api_key', apiKey);
+            }
+
+            if (ticker) {
+                fetchData(ticker);
+            }
+        }
+
+        /**
+         * Calculate Simple Moving Average (SMA)
+         * @param {Array} data - Array of price values
+         * @param {number} period - SMA period (e.g., 200)
+         * @returns {Array} - Array of SMA values (padded with nulls at the start)
+         */
+        function calculateSMA(data, period) {
+            let sma = [];
+            for (let i = 0; i < data.length; i++) {
+                if (i < period - 1) {
+                    sma.push(null); // Not enough data to calculate SMA yet
+                } else {
+                    let sum = 0;
+                    for (let j = 0; j < period; j++) {
+                        sum += data[i - j];
+                    }
+                    sma.push(sum / period);
+                }
+            }
+            return sma;
+        }
+
+        /**
+         * Fetch and process market data via Financial Modeling Prep API
+         */
+        async function fetchData(symbolToFetch = null) {
+            const loadingOverlay = document.getElementById('loadingOverlay');
+            const errorOverlay = document.getElementById('errorOverlay');
+            const errorMessage = document.getElementById('errorMessage');
+            
+            // Show loading, hide error
+            loadingOverlay.classList.remove('hidden');
+            errorOverlay.classList.add('hidden');
+
+            try {
+                const symbol = symbolToFetch || document.getElementById('tickerInput').value.trim().toUpperCase() || 'SOXX';
+                const storedKey = localStorage.getItem('fmp_api_key') || '';
+                const currentInputKey = document.getElementById('apiKeyInput').value.trim();
+                const apiKey = currentInputKey || storedKey;
+                
+                if (!apiKey) {
+                    throw new Error("Please enter your Financial Modeling Prep API key above to load data.");
+                }
+
+                // Update UI titles
+                document.getElementById('headerTitle').textContent = `${symbol} Tracker`;
+                document.getElementById('tickerInput').value = symbol;
+                document.getElementById('apiKeyInput').value = apiKey;
+
+                // Financial Modeling Prep URL with ?apikey appended correctly
+                const fmpUrl = `https://financialmodelingprep.com/api/v3/historical-price-full/${symbol}?apikey=${apiKey}`;
+                
+                const response = await fetch(fmpUrl);
+                
+                if (response.status === 401 || response.status === 403) {
+                    throw new Error("Invalid API Key or Unauthorized. Please check your FMP API key.");
+                }
+                
+                if (!response.ok) throw new Error(`HTTP error ${response.status}`);
+                
+                const data = await response.json();
+                
+                if (!data.historical || data.historical.length === 0) {
+                    throw new Error('Symbol not found or no data available.');
+                }
+
+                // FMP returns data newest-to-oldest. We need chronological order (oldest-to-newest) for charts and SMA math
+                const historicalData = data.historical.reverse();
+
+                // Process and clean the data
+                let validData = [];
+                for (let i = 0; i < historicalData.length; i++) {
+                    const day = historicalData[i];
+                    if (day.close !== null && day.close !== undefined) {
+                        const dateParts = day.date.split('-'); 
+                        validData.push({
+                            date: new Date(dateParts[0], dateParts[1] - 1, dateParts[2]), 
+                            close: day.close
+                        });
+                    }
+                }
+
+                if (validData.length < 200) {
+                    throw new Error('Not enough historical data to calculate the 200-day moving average.');
+                }
+
+                // Extract clean arrays for charting
+                const labels = validData.map(d => d.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }));
+                const prices = validData.map(d => d.close);
+                
+                // Calculate 200 SMA
+                const sma200 = calculateSMA(prices, 200);
+
+                // Update UI Headers
+                const latestPrice = prices[prices.length - 1];
+                const latestSMA = sma200[sma200.length - 1];
+                
+                document.getElementById('currentPrice').textContent = `$${latestPrice.toFixed(2)}`;
+                document.getElementById('currentPrice').className = `text-2xl font-bold leading-none mt-1 ${prices[prices.length-1] >= prices[prices.length-2] ? 'text-green-400' : 'text-red-400'}`;
+
+                if (latestSMA) {
+                    document.getElementById('currentSMA').textContent = `$${latestSMA.toFixed(2)}`;
+                }
+
+                // Render Chart
+                renderChart(labels, prices, sma200, symbol);
+                
+                // Hide loading overlay on success
+                loadingOverlay.classList.add('hidden');
+
+            } catch (error) {
+                console.error("Error fetching data:", error);
+                loadingOverlay.classList.add('hidden');
+                errorOverlay.classList.remove('hidden');
+                errorMessage.textContent = error.message || "There was a problem fetching the financial data. Please try again later.";
+            }
+        }
+
+        /**
+         * Render the Chart.js Line Chart
+         */
+        function renderChart(labels, prices, sma, symbol = 'SOXX') {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            
+            // Destroy existing chart if it exists (for retries/reloads)
+            if (priceChartInstance) {
+                priceChartInstance.destroy();
+            }
+
+            // Create gradient for price line
+            let gradient = ctx.createLinearGradient(0, 0, 0, 400);
+            gradient.addColorStop(0, 'rgba(59, 130, 246, 0.5)'); // Blue 500
+            gradient.addColorStop(1, 'rgba(59, 130, 246, 0.0)');
+
+            // We want to zoom in on the relevant part, skip the first 200 days mostly
+            // so the chart isn't mostly empty space for the SMA line.
+            // Let's slice the data to show the last 252 trading days (approx 1 year)
+            const sliceIndex = Math.max(0, labels.length - 252);
+            const displayLabels = labels.slice(sliceIndex);
+            const displayPrices = prices.slice(sliceIndex);
+            const displaySMA = sma.slice(sliceIndex);
+
+            // Chart Configuration
+            const config = {
+                type: 'line',
+                data: {
+                    labels: displayLabels,
+                    datasets: [
+                        {
+                            label: `${symbol} Close Price`,
+                            data: displayPrices,
+                            borderColor: '#3b82f6', // Tailwind blue-500
+                            backgroundColor: gradient,
+                            borderWidth: 2,
+                            fill: true,
+                            pointRadius: 0,
+                            pointHoverRadius: 4,
+                            tension: 0.1,
+                            order: 2 // Render behind SMA
+                        },
+                        {
+                            label: '200-Day SMA',
+                            data: displaySMA,
+                            borderColor: '#f97316', // Tailwind orange-500
+                            borderWidth: 2,
+                            borderDash: [5, 5],
+                            fill: false,
+                            pointRadius: 0,
+                            pointHoverRadius: 4,
+                            tension: 0.4,
+                            order: 1 // Render on top
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top',
+                            labels: {
+                                color: '#cbd5e1', // slate-300
+                                font: {
+                                    family: "'Inter', sans-serif",
+                                    size: 12
+                                },
+                                usePointStyle: true,
+                                boxWidth: 8
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                            titleColor: '#f8fafc',
+                            bodyColor: '#cbd5e1',
+                            borderColor: '#334155',
+                            borderWidth: 1,
+                            padding: 12,
+                            displayColors: true,
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed.y !== null) {
+                                        label += new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(context.parsed.y);
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: {
+                                color: 'rgba(51, 65, 85, 0.4)', // slate-700 w/ opacity
+                                drawBorder: false,
+                            },
+                            ticks: {
+                                color: '#94a3b8', // slate-400
+                                maxTicksLimit: 8,
+                                maxRotation: 0,
+                                font: {
+                                    family: "'Inter', sans-serif"
+                                }
+                            }
+                        },
+                        y: {
+                            grid: {
+                                color: 'rgba(51, 65, 85, 0.4)',
+                                drawBorder: false,
+                            },
+                            ticks: {
+                                color: '#94a3b8',
+                                font: {
+                                    family: "'Inter', sans-serif"
+                                },
+                                callback: function(value) {
+                                    return '$' + value;
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+
+            priceChartInstance = new Chart(ctx, config);
+        }
+
+        // Initialize fetching on window load
+        window.onload = function() {
+            // Check for saved API key
+            const storedKey = localStorage.getItem('fmp_api_key');
+            if (storedKey) {
+                document.getElementById('apiKeyInput').value = storedKey;
+                fetchData();
+            } else {
+                // If no key exists, halt and prompt user
+                document.getElementById('loadingOverlay').classList.add('hidden');
+                document.getElementById('errorOverlay').classList.remove('hidden');
+                document.getElementById('errorMessage').textContent = "Please enter an FMP API Key above and click Track to begin.";
+            }
+        };
+
+    </script>
+</body>
+</html>
